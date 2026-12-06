@@ -226,7 +226,18 @@
       const lista = Array.isArray(dados) ? dados : (dados.itens || dados.lista || dados.data || []);
       const ed = lerEdicoes();
 
-      itens = lista.filter(it => it && it.codigo !== '' && it.codigo != null).map(it => {
+      // Aceita as colunas da planilha (Col_A..Col_N) ou os nomes já traduzidos (codigo, descricao...)
+      const norm = it => {
+        if (!it || typeof it !== 'object') return null;
+        if (it.codigo !== undefined) return it;
+        if (it.Col_B === undefined) return null;
+        if (String(it.Col_B).trim().toLowerCase().startsWith('c')  && isNaN(Number(it.Col_B))) return null; // linha de cabeçalho
+        const v = x => (x === undefined || x === null) ? '' : x;
+        return { codigo: v(it.Col_B), categoria: v(it.Col_C), descricao: v(it.Col_D), modelo: v(it.Col_E),
+                 fabricante: v(it.Col_F), unidade: v(it.Col_G), localizacao: v(it.Col_H), atual: v(it.Col_I),
+                 minimo: v(it.Col_J), maximo: v(it.Col_K), sugestao: v(it.Col_L) };
+      };
+      itens = lista.map(norm).filter(it => it && it.codigo !== '' && it.codigo != null && it.descricao !== '').map(it => {
         const e = ed[it.codigo] || {};
         return { ...it, ativo: e.ativo !== false, qtd: e.qtd ?? '', obs: e.obs ?? '' };
       });

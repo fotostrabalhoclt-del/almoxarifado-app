@@ -153,6 +153,7 @@
     <span class="badge ok" id="count-ativos">0 selecionados</span>
     <span class="badge" id="count-removidos">0 retirados</span>
     <span style="margin-left:auto;color:var(--muted);font-size:.78rem;" id="last-sync"></span>
+    <button class="btn-icon" style="background:#e2e8f0;color:#1e293b" onclick="reiniciar()">Reiniciar</button>
   </div>
   <div id="lista-container"></div>
 </div>
@@ -167,6 +168,17 @@
 
 <script>
   let itens = [];
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function lerEdicoes() { try { return JSON.parse(localStorage.getItem('edicoes') || '{}'); } catch (e) { return {}; } }
+  function salvarEdicoes() {
+    const o = {};
+    itens.forEach(i => { if (!i.ativo || i.qtd || i.obs) o[i.codigo] = { ativo: i.ativo, qtd: i.qtd, obs: i.obs }; });
+    try { localStorage.setItem('edicoes', JSON.stringify(o)); } catch (e) {}
+  }
+  function reiniciar() {
+    if (!confirm('Voltar todos os itens para "no pedido" e limpar quantidades e observações?')) return;
+    localStorage.removeItem('edicoes'); carregarDados();
+  }
 
   function getAuth() {
     return {
@@ -209,14 +221,15 @@
       });
 
       if (!resp.ok) throw new Error(`Erro HTTP ${resp.status} — verifique token ou repositório.`);
-      const dados = await resp.json();
+      let dados = await resp.json();
+      if (typeof dados === 'string') dados = JSON.parse(dados);
+      const lista = Array.isArray(dados) ? dados : (dados.itens || dados.lista || dados.data || []);
+      const ed = lerEdicoes();
 
-      itens = (Array.isArray(dados) ? dados : []).map(it => ({
-        ...it,
-        ativo: true,
-        qtd: it.qtd || it.sugestao || '',
-        obs: it.obs || ''
-      }));
+      itens = lista.filter(it => it && it.codigo !== '' && it.codigo != null).map(it => {
+        const e = ed[it.codigo] || {};
+        return { ...it, ativo: e.ativo !== false, qtd: e.qtd ?? '', obs: e.obs ?? '' };
+      });
 
       document.getElementById('header-sub').textContent = `${itens.length} itens importados da planilha`;
       document.getElementById('last-sync').textContent = 'Atualizado: ' + new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
@@ -247,7 +260,7 @@
     Object.keys(grupos).forEach(cat => {
       const h = document.createElement('div');
       h.className = 'cat-title';
-      h.innerHTML = `<span>${cat}</span><span>${grupos[cat].filter(x => x.ativo).length}/${grupos[cat].length}</span>`;
+      h.innerHTML = `<span>${esc(cat)}</span><span>${grupos[cat].filter(x => x.ativo).length}/${grupos[cat].length}</span>`;
       container.appendChild(h);
 
       grupos[cat].forEach(it => {
@@ -256,22 +269,22 @@
         card.innerHTML = `
           <div class="item-top">
             <div>
-              <div class="item-code">Cód. ${it.codigo} • Local: ${it.localizacao || '-'}</div>
-              <div class="item-desc">${it.descricao}</div>
+              <div class="item-code">Cód. ${esc(it.codigo)} • Local: ${esc(it.localizacao || '-')}</div>
+              <div class="item-desc">${esc(it.descricao)}</div>
               <div class="item-meta">
-                Mod: ${it.modelo || '-'} | Fab: ${it.fabricante || '-'} | Atual: <b>${it.atual ?? 0} ${it.unidade || ''}</b> (Mín: ${it.minimo ?? '-'} / Máx: ${it.maximo ?? '-'})
+                Mod: ${esc(it.modelo || '-')} | Fab: ${esc((it.fabricante || '-').trim())} | Atual: <b>${esc(it.atual ?? 0)} ${esc(it.unidade || '')}</b> (Mín: ${esc(it.minimo === '' || it.minimo == null ? '-' : it.minimo)} / Máx: ${esc(it.maximo === '' || it.maximo == null ? '-' : it.maximo)})
               </div>
             </div>
             <button class="btn-toggle" onclick="toggleItem(${it.idx})">${it.ativo ? 'Tirar' : 'Incluir'}</button>
           </div>
           <div class="item-inputs" style="${it.ativo ? '' : 'display:none;'}">
             <div class="field">
-              <label>Qtd a comprar (${it.unidade || 'un'})</label>
-              <input type="number" step="any" value="${it.qtd}" oninput="itens[${it.idx}].qtd = this.value" />
+              <label>Qtd a comprar (${esc(it.unidade || 'un')})</label>
+              <input type="number" step="any" value="${esc(it.qtd)}" placeholder="${it.sugestao !== '' && it.sugestao != null ? 'Sug: ' + esc(it.sugestao) : ''}" oninput="itens[${it.idx}].qtd = this.value; salvarEdicoes()" />
             </div>
             <div class="field">
               <label>Observação</label>
-              <input type="text" placeholder="Ex: urgente, marca eq..." value="${it.obs}" oninput="itens[${it.idx}].obs = this.value" />
+              <input type="text" placeholder="Ex: urgente, marca eq..." value="${esc(it.obs)}" oninput="itens[${it.idx}].obs = this.value; salvarEdicoes()" />
             </div>
           </div>
         `;
@@ -282,6 +295,7 @@
 
   function toggleItem(idx) {
     itens[idx].ativo = !itens[idx].ativo;
+    salvarEdicoes();
     renderizar();
   }
 
@@ -300,17 +314,17 @@
       const cat = it.categoria || 'Sem categoria';
       if (cat !== catAtual) {
         catAtual = cat;
-        html += `<tr class="cat-row"><td colspan="8">${catAtual}</td></tr>`;
+        html += `<tr class="cat-row"><td colspan="8">${esc(catAtual)}</td></tr>`;
       }
       html += `<tr>
-        <td>${it.codigo}</td>
-        <td>${it.descricao}</td>
-        <td>${it.modelo || '-'}</td>
-        <td>${it.fabricante || '-'}</td>
-        <td>${it.unidade || 'un'}</td>
-        <td>${it.atual ?? 0}</td>
-        <td><b>${it.qtd || '-'}</b></td>
-        <td>${it.obs || ''}</td>
+        <td>${esc(it.codigo)}</td>
+        <td>${esc(it.descricao)}</td>
+        <td>${esc(it.modelo || '-')}</td>
+        <td>${esc((it.fabricante || '-').trim())}</td>
+        <td>${esc(it.unidade || 'un')}</td>
+        <td>${esc(it.atual ?? 0)}</td>
+        <td><b>${esc(it.qtd)}</b></td>
+        <td>${esc(it.obs)}</td>
       </tr>`;
     });
     html += '</tbody></table>';

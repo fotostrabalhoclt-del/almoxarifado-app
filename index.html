@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Lista de Compras - Almoxarifado MAT</title>
   <style>
     :root {
@@ -17,18 +17,20 @@
       --border: #cbd5e1;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 90px; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 
     header {
-      background: var(--primary); color: #fff; padding: 14px 16px;
+      background: var(--primary); color: #fff; padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top)); gap: 8px;
       position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,.15);
       display: flex; justify-content: space-between; align-items: center;
     }
     header h1 { margin: 0; font-size: 1.05rem; }
     header small { display: block; opacity: .85; font-size: .78rem; }
+    .header-actions { display: flex; gap: 10px; flex-shrink: 0; align-items: center; }
+    header > div:first-child { min-width: 0; }
     .btn-icon {
       background: rgba(255,255,255,.15); border: none; color: #fff;
-      padding: 6px 10px; border-radius: 6px; font-size: .8rem; cursor: pointer;
+      padding: 9px 14px; min-height: 38px; border-radius: 8px; font-size: .85rem; cursor: pointer;
     }
 
     .container { max-width: 820px; margin: 0 auto; padding: 12px; }
@@ -94,30 +96,33 @@
     /* Barra inferior fixa */
     .bottom-bar {
       position: fixed; bottom: 0; left: 0; right: 0; background: #fff;
-      border-top: 1px solid var(--border); padding: 10px 12px;
+      border-top: 1px solid var(--border); padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
       display: flex; gap: 8px; justify-content: center; z-index: 20;
     }
     .bottom-bar button {
-      flex: 1; max-width: 240px; padding: 11px 8px; border: none; border-radius: 8px;
+      flex: 1; max-width: 300px; padding: 11px 8px; line-height: 1.2; border: none; border-radius: 8px;
       font-weight: 700; font-size: .88rem; cursor: pointer; color: #fff;
     }
     .btn-pdf { background: var(--primary); }
     .btn-wpp { background: #16a34a; }
     .btn-mail { background: #475569; }
 
-    /* Tabela limpa exclusiva para impressão / PDF */
-    #print-area { display: none; }
+    /* Lista em grade: 1 coluna no celular, 2 colunas em telas largas */
+    .cat-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    .cat-grid .item-card { margin-bottom: 0; }
+    .item-desc { overflow-wrap: anywhere; }
+    .field input, .auth-box input { font-size: 16px; }   /* evita zoom automático no celular */
 
-    @media print {
-      body { background: #fff; padding: 0; }
-      header, .container, .bottom-bar { display: none !important; }
-      #print-area { display: block !important; padding: 10px; }
-      #print-area h2 { margin: 0 0 4px; font-size: 15pt; }
-      #print-area p { margin: 0 0 12px; font-size: 9.5pt; color: #333; }
-      table { width: 100%; border-collapse: collapse; font-size: 9pt; }
-      th, td { border: 1px solid #444; padding: 5px 6px; text-align: left; }
-      th { background: #e2e8f0 !important; -webkit-print-color-adjust: exact; }
-      .cat-row td { background: #f1f5f9 !important; font-weight: bold; -webkit-print-color-adjust: exact; }
+    @media (min-width: 880px) {
+      .container { max-width: 1100px; padding: 18px; }
+      .cat-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+      header { padding: 14px max(24px, calc((100vw - 1100px) / 2 + 18px)); }
+      .auth-box { max-width: 460px; margin-left: auto; margin-right: auto; }
+    }
+    @media (max-width: 420px) {
+      .item-inputs { grid-template-columns: 1fr; }
+      header h1 { font-size: .95rem; }
+      .bottom-bar button { font-size: .82rem; }
     }
   </style>
 </head>
@@ -128,7 +133,7 @@
     <h1>Almoxarifado MAT — Compras</h1>
     <small id="header-sub">Aguardando autenticação...</small>
   </div>
-  <div>
+  <div class="header-actions">
     <button class="btn-icon" onclick="carregarDados(true)">Atualizar</button>
     <button class="btn-icon" onclick="sair()">Sair</button>
   </div>
@@ -159,12 +164,11 @@
 </div>
 
 <div class="bottom-bar" id="bottom-bar" style="display:none;">
-  <button class="btn-pdf" onclick="gerarPDF()">Gerar PDF</button>
-  <button class="btn-wpp" onclick="enviarWhatsApp()">WhatsApp</button>
-  <button class="btn-mail" onclick="enviarEmail()">E-mail</button>
+  <button class="btn-pdf" onclick="gerarPDF()">Baixar PDF</button>
+  <button class="btn-wpp" onclick="enviarPDF()">Enviar PDF<br><small style="font-weight:400">WhatsApp / E-mail</small></button>
 </div>
 
-<div id="print-area"></div>
+<script src="pdf-lib.min.js"></script>
 
 <script>
   let itens = [];
@@ -274,6 +278,10 @@
       h.innerHTML = `<span>${esc(cat)}</span><span>${grupos[cat].filter(x => x.ativo).length}/${grupos[cat].length}</span>`;
       container.appendChild(h);
 
+      const grade = document.createElement('div');
+      grade.className = 'cat-grid';
+      container.appendChild(grade);
+
       grupos[cat].forEach(it => {
         const card = document.createElement('div');
         card.className = 'item-card' + (it.ativo ? '' : ' removed');
@@ -299,7 +307,7 @@
             </div>
           </div>
         `;
-        container.appendChild(card);
+        grade.appendChild(card);
       });
     });
   }
@@ -310,74 +318,148 @@
     renderizar();
   }
 
-  function montarTabelaImpressao() {
-    const selecionados = itens.filter(i => i.ativo);
-    const dataHoje = new Date().toLocaleDateString('pt-BR');
-    let html = `<h2>Solicitação de Compra — Almoxarifado de Manutenção</h2>
-                <p>Data: ${dataHoje} • Total de itens: ${selecionados.length}</p>
-                <table><thead><tr>
-                  <th>Cód.</th><th>Descrição</th><th>Modelo / Ref.</th><th>Fabricante</th>
-                  <th>Un.</th><th>Atual</th><th>Qtd Comprar</th><th>Observação</th>
-                </tr></thead><tbody>`;
+  // ---------- PDF de verdade (biblioteca pdf-lib.min.js, mesmo repositório) ----------
+  function nomeArquivoPdf() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `Lista_de_Compras_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.pdf`;
+  }
 
-    let catAtual = '';
-    selecionados.forEach(it => {
+  async function montarPdf(minLinhas) {
+    const { PDFDocument, StandardFonts, rgb } = PDFLib;
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const permitidos = new Set(font.getCharacterSet());
+    const limpar = v => Array.from(String(v ?? '').replace(/[–—]/g, '-').replace(/[\r\n\t]+/g, ' '))
+      .map(ch => permitidos.has(ch.codePointAt(0)) ? ch : '?').join('').trim();
+
+    const W = 595.28, H = 841.89, M = 28, SZ = 8, LH = 10, PAD = 3;   // A4 em pé
+    const cols = [
+      { t: 'Cód.', w: 30 }, { t: 'Descrição', w: 150 }, { t: 'Modelo / Ref.', w: 90 },
+      { t: 'Fabricante', w: 62 }, { t: 'Un.', w: 22 }, { t: 'Atual', w: 30 },
+      { t: 'Qtd Comprar', w: 62 }, { t: 'Observação', w: 93 }
+    ];
+    const larguraTotal = cols.reduce((x, c) => x + c.w, 0);
+    const cinza = rgb(0.88, 0.91, 0.94), borda = rgb(0.45, 0.45, 0.45), preto = rgb(0, 0, 0);
+
+    function quebrar(texto, f, tam, max) {
+      const linhas = []; let atual = '';
+      const cabe = t => f.widthOfTextAtSize(t, tam) <= max;
+      for (const palavra of limpar(texto).split(' ')) {
+        let p = palavra;
+        while (p && !cabe(p)) {            // palavra maior que a coluna: corta
+          let i = p.length; while (i > 1 && !cabe(p.slice(0, i))) i--;
+          if (atual) { linhas.push(atual); atual = ''; }
+          linhas.push(p.slice(0, i)); p = p.slice(i);
+        }
+        if (!p) continue;
+        const tent = atual ? atual + ' ' + p : p;
+        if (cabe(tent)) atual = tent; else { linhas.push(atual); atual = p; }
+      }
+      if (atual) linhas.push(atual);
+      return linhas.length ? linhas : [''];
+    }
+
+    const sel = itens.filter(i => i.ativo);
+    const hoje = new Date().toLocaleDateString('pt-BR');
+    let page, y;
+
+    function novaPagina(primeira) {
+      page = doc.addPage([W, H]); y = H - M;
+      if (primeira) {
+        page.drawText('Solicitação de Compra - Almoxarifado de Manutenção', { x: M, y: y - 14, size: 15, font: bold, color: preto });
+        y -= 30;
+        page.drawText(limpar(`Data: ${hoje}  |  Total de itens: ${sel.length}`), { x: M, y: y - 8, size: 9.5, font, color: rgb(0.2, 0.2, 0.2) });
+        y -= 22;
+      }
+      // cabeçalho da tabela
+      const hh = 18; let x = M;
+      page.drawRectangle({ x: M, y: y - hh, width: larguraTotal, height: hh, color: cinza });
+      cols.forEach(c => {
+        page.drawRectangle({ x, y: y - hh, width: c.w, height: hh, borderColor: borda, borderWidth: 0.35 });
+        page.drawText(limpar(c.t), { x: x + PAD, y: y - 12.5, size: 8.5, font: bold, color: preto });
+        x += c.w;
+      });
+      y -= hh;
+    }
+
+    novaPagina(true);
+    let catAtual = null;
+    for (const it of sel) {
       const cat = it.categoria || 'Sem categoria';
+      const valores = [it.codigo, it.descricao, it.modelo || '-', (it.fabricante || '-'), it.unidade || 'un',
+                       it.atual ?? 0, it.qtd || '', it.obs || ''];
+      const linhasCel = valores.map((v, i) => quebrar(v, i === 6 ? bold : font, SZ, cols[i].w - 2 * PAD));
+      const nL = Math.max(...linhasCel.map(l => l.length), minLinhas);   // altura mínima: espaço para escrever à mão
+      const alt = nL * LH + 2 * PAD;
+      const extraCat = (cat !== catAtual) ? 17 : 0;
+      if (y - alt - extraCat < M + 16) { novaPagina(false); }
       if (cat !== catAtual) {
         catAtual = cat;
-        html += `<tr class="cat-row"><td colspan="8">${esc(catAtual)}</td></tr>`;
+        page.drawRectangle({ x: M, y: y - 17, width: larguraTotal, height: 17, color: rgb(0.94, 0.96, 0.98), borderColor: borda, borderWidth: 0.35 });
+        const nomeCat = limpar(cat);
+        const larg = bold.widthOfTextAtSize(nomeCat, 9.5);
+        const centroDescricao = M + cols[0].w + cols[1].w / 2;   // meio da coluna Descrição
+        page.drawText(nomeCat, { x: centroDescricao - larg / 2, y: y - 12, size: 9.5, font: bold, color: preto });
+        y -= 17;
       }
-      html += `<tr>
-        <td>${esc(it.codigo)}</td>
-        <td>${esc(it.descricao)}</td>
-        <td>${esc(it.modelo || '-')}</td>
-        <td>${esc((it.fabricante || '-').trim())}</td>
-        <td>${esc(it.unidade || 'un')}</td>
-        <td>${esc(it.atual ?? 0)}</td>
-        <td><b>${esc(it.qtd)}</b></td>
-        <td>${esc(it.obs)}</td>
-      </tr>`;
-    });
-    html += '</tbody></table>';
-    document.getElementById('print-area').innerHTML = html;
+      let x = M;
+      cols.forEach((c, i) => {
+        page.drawRectangle({ x, y: y - alt, width: c.w, height: alt, borderColor: borda, borderWidth: 0.35 });
+        linhasCel[i].forEach((ln, k) => {
+          page.drawText(ln, { x: x + PAD, y: y - PAD - SZ - k * LH + 1, size: SZ, font: i === 6 ? bold : font, color: preto });
+        });
+        x += c.w;
+      });
+      y -= alt;
+    }
+    const total = doc.getPageCount();
+    doc.getPages().forEach((pg, i) => pg.drawText(`Página ${i + 1} de ${total}`, { x: W - M - 70, y: 14, size: 8, font, color: rgb(0.4, 0.4, 0.4) }));
+    return doc;
   }
 
-  function gerarPDF() {
-    const selecionados = itens.filter(i => i.ativo);
-    if (!selecionados.length) return alert('Nenhum item selecionado para gerar PDF.');
-    montarTabelaImpressao();
-    window.print();
+  // Tenta caber tudo em 1 página (compactando só um pouco); se não couber, segue para as páginas seguintes.
+  async function gerarPdfBytes() {
+    for (const m of [2, 1.6]) {
+      const d = await montarPdf(m);
+      if (d.getPageCount() === 1) return await d.save();
+    }
+    return await (await montarPdf(2)).save();
   }
 
-  function gerarTextoResumo() {
-    const selecionados = itens.filter(i => i.ativo);
-    const dataHoje = new Date().toLocaleDateString('pt-BR');
-    let txt = `*LISTA DE COMPRAS - ALMOXARIFADO (${dataHoje})*\nTotal: ${selecionados.length} itens\n\n`;
-    let catAtual = '';
-    selecionados.forEach(it => {
-      const cat = it.categoria || 'Sem categoria';
-      if (cat !== catAtual) {
-        catAtual = cat;
-        txt += `*--- ${catAtual.toUpperCase()} ---*\n`;
+  function baixarPdf(bytes, nome) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function prepararPdf() {
+    if (!itens.some(i => i.ativo)) { alert('Nenhum item selecionado.'); return null; }
+    if (typeof PDFLib === 'undefined') { alert('Falta o arquivo pdf-lib.min.js no repositório almoxarifado-app.'); return null; }
+    try { return await gerarPdfBytes(); }
+    catch (e) { alert('Erro ao gerar o PDF: ' + e.message); return null; }
+  }
+
+  async function gerarPDF() {              // botão "Baixar PDF"
+    const bytes = await prepararPdf(); if (!bytes) return;
+    baixarPdf(bytes, nomeArquivoPdf());
+  }
+
+  async function enviarPDF() {             // botão "Enviar PDF": abre o menu do celular (WhatsApp, Gmail...)
+    const bytes = await prepararPdf(); if (!bytes) return;
+    const nome = nomeArquivoPdf();
+    const arquivo = new File([bytes], nome, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+      try {
+        await navigator.share({ files: [arquivo], title: 'Lista de Compras - Almoxarifado', text: 'Lista de compras do almoxarifado de manutenção.' });
+      } catch (e) {
+        if (e.name !== 'AbortError') alert('Não foi possível abrir o compartilhamento: ' + e.message);
       }
-      txt += `• [Cód ${it.codigo}] ${it.descricao} — *Qtd: ${it.qtd || '?'} ${it.unidade || 'un'}*${it.obs ? ' (' + it.obs + ')' : ''}\n`;
-    });
-    return txt;
-  }
-
-  function enviarWhatsApp() {
-    const selecionados = itens.filter(i => i.ativo);
-    if (!selecionados.length) return alert('Nenhum item selecionado.');
-    const url = `https://wa.me/?text=${encodeURIComponent(gerarTextoResumo())}`;
-    window.open(url, '_blank');
-  }
-
-  function enviarEmail() {
-    const selecionados = itens.filter(i => i.ativo);
-    if (!selecionados.length) return alert('Nenhum item selecionado.');
-    const assunto = `Lista de Compras Almoxarifado - ${new Date().toLocaleDateString('pt-BR')}`;
-    const url = `mailto:?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(gerarTextoResumo())}`;
-    window.location.href = url;
+    } else {
+      baixarPdf(bytes, nome);
+      alert('Este aparelho/navegador não compartilha arquivos direto. O PDF foi baixado: anexe-o no WhatsApp ou no e-mail.');
+    }
   }
 
   function iniciar() {
